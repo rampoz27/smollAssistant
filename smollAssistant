@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Smol" />
+<title>Smol — Asisten AI Lokal</title>
+<style>
+  :root{
+    --ink: #12141c;
+    --ink-2: #191c26;
+    --paper: #edeae2;
+    --paper-dim: #9a9791;
+    --brass: #e8a33d;
+    --brass-dim: #6b5530;
+    --slate: #5b6478;
+    --line: #2a2e3a;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  @font-face {
+    font-family: "IBM Plex Mono";
+    src: local("IBM Plex Mono");
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--sans);
+    overscroll-behavior: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    max-width: 720px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  /* ---- Top bar ---- */
+  header {
+    padding: max(14px, env(safe-area-inset-top)) 18px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mark {
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--brass);
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--brass);
+    flex-shrink: 0;
+  }
+
+  .brand-text h1 {
+    font-size: 15px;
+    margin: 0;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  .status-line {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--paper-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .pulse-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--slate);
+    flex-shrink: 0;
+  }
+  .pulse-dot.live {
+    background: var(--brass);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(232,163,61,0.5); }
+    50% { opacity: 0.55; box-shadow: 0 0 0 4px rgba(232,163,61,0); }
+  }
+
+  .model-select {
+    background: transparent;
+    color: var(--paper-dim);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 6px 8px;
+  }
+
+  /* ---- Load screen ---- */
+  #load-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    text-align: center;
+    gap: 18px;
+  }
+  #load-screen.hidden { display: none; }
+
+  .load-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--brass);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .load-desc {
+    font-size: 14px;
+    color: var(--paper-dim);
+    max-width: 340px;
+    line-height: 1.5;
+  }
+
+  .bar-track {
+    width: 220px;
+    height: 3px;
+    background: var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--brass);
+    transition: width 0.25s ease;
+  }
+  .bar-pct {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--paper-dim);
+  }
+
+  .start-btn {
+    margin-top: 6px;
+    background: var(--brass);
+    color: var(--ink);
+    border: none;
+    border-radius: 8px;
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 12px 26px;
+    cursor: pointer;
+  }
+  .start-btn:disabled { opacity: 0.4; }
+
+  .error-box {
+    border: 1px solid #7a3b3b;
+    background: #241417;
+    color: #e2a9a9;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    max-width: 360px;
+    line-height: 1.5;
+  }
+
+  /* ---- Chat ---- */
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 16px 6px;
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+  #chat.active { display: flex; }
+
+  .msg {
+    max-width: 84%;
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: var(--brass);
+    color: var(--ink);
+    border-bottom-right-radius: 4px;
+  }
+  .msg.assistant {
+    align-self: flex-start;
+    background: var(--ink-2);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 4px;
+  }
+  .msg.assistant.thinking::after {
+    content: "▍";
+    color: var(--brass);
+    animation: blink 1s step-start infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--paper-dim);
+    font-size: 13.5px;
+    max-width: 260px;
+    line-height: 1.6;
+  }
+
+  /* ---- Input ---- */
+  #input-bar {
+    display: none;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  #input-bar.active { display: flex; }
+
+  #text-input {
+    flex: 1;
+    background: var(--ink-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--paper);
+    font-family: var(--sans);
+    font-size: 15px;
+    padding: 10px 12px;
+    resize: none;
+    max-height: 110px;
+    outline: none;
+  }
+  #text-input:focus { border-color: var(--brass-dim); }
+
+  #send-btn {
+    background: var(--brass);
+    border: none;
+    border-radius: 10px;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  #send-btn:disabled { opacity: 0.35; }
+  #send-btn svg { width: 18px; height: 18px; }
+
+  .stat-line {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--slate);
+    text-align: center;
+    padding-bottom: 4px;
+    letter-spacing: 0.03em;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brand">
+      <div class="mark">S</div>
+      <div class="brand-text">
+        <h1>Smol Assistant</h1>
+        <div class="status-line">
+          <span class="pulse-dot" id="pulse-dot"></span>
+          <span id="status-text">Belum dimuat</span>
+        </div>
+      </div>
+    </div>
+    <select class="model-select" id="model-select">
+      <option value="SmolLM2-360M-Instruct-q0f16-MLC">SmolLM2 · 360M (ringan)</option>
+      <option value="SmolLM2-1.7B-Instruct-q4f16_1-MLC" selected>SmolLM2 · 1.7B (pintar)</option>
+    </select>
+  </header>
+
+  <div id="load-screen">
+    <div class="load-title">Model berjalan 100% di perangkatmu</div>
+    <div class="load-desc">
+      Tidak ada data yang dikirim ke server. Model akan diunduh sekali ke browser
+      (beberapa ratus MB), lalu semua percakapan diproses langsung di iPhone-mu lewat WebGPU.
+    </div>
+    <div class="bar-track"><div class="bar-fill" id="bar-fill"></div></div>
+    <div class="bar-pct" id="bar-pct">Siap diunduh</div>
+    <button class="start-btn" id="start-btn">Muat Model & Mulai</button>
+    <div id="error-slot"></div>
+  </div>
+
+  <div id="chat">
+    <div class="empty-state" id="empty-state">
+      Tanyakan apa saja. Balasan dihasilkan langsung di perangkatmu, tanpa internet setelah model dimuat.
+    </div>
+  </div>
+
+  <div class="stat-line" id="stat-line"></div>
+  <div id="input-bar">
+    <textarea id="text-input" rows="1" placeholder="Tulis pesan…"></textarea>
+    <button id="send-btn" disabled>
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 19V5M12 5L5 12M12 5l7 7" stroke="#12141c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+
+</div>
+
+<script type="module">
+  import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm";
+
+  const loadScreen = document.getElementById("load-screen");
+  const chatEl = document.getElementById("chat");
+  const inputBar = document.getElementById("input-bar");
+  const startBtn = document.getElementById("start-btn");
+  const modelSelect = document.getElementById("model-select");
+  const barFill = document.getElementById("bar-fill");
+  const barPct = document.getElementById("bar-pct");
+  const errorSlot = document.getElementById("error-slot");
+  const statusText = document.getElementById("status-text");
+  const pulseDot = document.getElementById("pulse-dot");
+  const emptyState = document.getElementById("empty-state");
+  const textInput = document.getElementById("text-input");
+  const sendBtn = document.getElementById("send-btn");
+  const statLine = document.getElementById("stat-line");
+
+  let engine = null;
+  let history = [
+    { role: "system", content: "Kamu adalah asisten AI yang ramah, jelas, dan ringkas. Jawab dalam bahasa Indonesia kecuali diminta bahasa lain." }
+  ];
+  let generating = false;
+
+  function supportsWebGPU() {
+    return "gpu" in navigator;
+  }
+
+  async function loadModel() {
+    if (!supportsWebGPU()) {
+      errorSlot.innerHTML = `<div class="error-box">Browser ini tidak mendukung WebGPU. Di iPhone, pastikan kamu memakai Safari dengan iOS 26 atau lebih baru.</div>`;
+      return;
+    }
+
+    startBtn.disabled = true;
+    startBtn.textContent = "Memuat…";
+    errorSlot.innerHTML = "";
+
+    const modelId = modelSelect.value;
+    modelSelect.disabled = true;
+
+    try {
+      engine = await CreateMLCEngine(modelId, {
+        initProgressCallback: (report) => {
+          const pct = Math.round((report.progress || 0) * 100);
+          barFill.style.width = pct + "%";
+          barPct.textContent = report.text || (pct + "%");
+        }
+      });
+
+      loadScreen.classList.add("hidden");
+      chatEl.classList.add("active");
+      inputBar.classList.add("active");
+      statusText.textContent = "Aktif · lokal di perangkat";
+      pulseDot.classList.add("live");
+      textInput.focus();
+    } catch (err) {
+      console.error(err);
+      startBtn.disabled = false;
+      startBtn.textContent = "Coba Lagi";
+      errorSlot.innerHTML = `<div class="error-box">Gagal memuat model: ${err.message || err}. Coba pilih model yang lebih ringan (360M), pastikan koneksi stabil, atau muat ulang halaman.</div>`;
+    }
+  }
+
+  function addMessage(role, text) {
+    if (emptyState) emptyState.remove();
+    const div = document.createElement("div");
+    div.className = "msg " + role;
+    div.textContent = text;
+    chatEl.appendChild(div);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return div;
+  }
+
+  async function sendMessage() {
+    const prompt = textInput.value.trim();
+    if (!prompt || generating || !engine) return;
+
+    generating = true;
+    sendBtn.disabled = true;
+    textInput.value = "";
+    textInput.style.height = "auto";
+
+    addMessage("user", prompt);
+    history.push({ role: "user", content: prompt });
+
+    const replyEl = addMessage("assistant", "");
+    replyEl.classList.add("thinking");
+
+    const t0 = performance.now();
+    let tokenCount = 0;
+    let fullText = "";
+
+    try {
+      const stream = await engine.chat.completions.create({
+        messages: history,
+        stream: true,
+        temperature: 0.7
+      });
+
+      for await (const chunk of stream) {
+        const delta = chunk.choices[0]?.delta?.content || "";
+        if (delta) {
+          fullText += delta;
+          tokenCount++;
+          replyEl.textContent = fullText;
+          chatEl.scrollTop = chatEl.scrollHeight;
+        }
+      }
+
+      replyEl.classList.remove("thinking");
+      history.push({ role: "assistant", content: fullText });
+
+      const seconds = (performance.now() - t0) / 1000;
+      const tps = seconds > 0 ? (tokenCount / seconds).toFixed(1) : "0";
+      statLine.textContent = `${tps} token/detik · diproses lokal di perangkat`;
+    } catch (err) {
+      console.error(err);
+      replyEl.classList.remove("thinking");
+      replyEl.textContent = "Terjadi kesalahan saat menghasilkan balasan: " + (err.message || err);
+    } finally {
+      generating = false;
+      sendBtn.disabled = textInput.value.trim().length === 0;
+    }
+  }
+
+  startBtn.addEventListener("click", loadModel);
+
+  textInput.addEventListener("input", () => {
+    textInput.style.height = "auto";
+    textInput.style.height = Math.min(textInput.scrollHeight, 110) + "px";
+    sendBtn.disabled = textInput.value.trim().length === 0 || generating;
+  });
+
+  textInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener("click", sendMessage);
+</script>
+</body>
+</html>
